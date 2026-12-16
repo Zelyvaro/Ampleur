@@ -102,7 +102,7 @@ namespace Ampleur
             if (rest > 0) tiles.Add(new Tile { Name = "Petits fichiers", Size = rest, File = new FileItem() });
             Map.Show(tiles);
             double max = Math.Max(1, n.Total);
-            var rows = all.Take(400).Select(t =>
+            var rows = all.Take(5000).Select(t =>
             {
                 var path = t.Node?.Path ?? t.File.Path; var known = Insight.Label(t.Name);
                 var r = new Row { Align = true, Icon = t.Node != null ? "" : Ui.KindIcon(Kinds.OfFile(t.Name)), Title = t.Name, Value = Fmt.Size(t.Size), Note = (t.Size / max).ToString("0.0 %"), Ratio = t.Size / max,
@@ -111,7 +111,7 @@ namespace Ampleur
                 return Pickable(r, Aim(t.Node, t.File, path));
             }).ToList();
             if (rest > 0 && Find.Text == "") rows.Add(new Row { Icon = "", Align = true, Checked = _ => { }, Locked = true, Enabled = false, Title = "Petits fichiers", Sub = "Moins de 10 Mo chacun", Value = Fmt.Size(rest), Note = (rest / max).ToString("0.0 %"), Ratio = rest / max });
-            DirList.ItemsSource = rows;
+            DirList.ItemsSource = rows; AllState();
         }
 
         /* ───────── Fichiers ───────── */
@@ -127,11 +127,12 @@ namespace Ampleur
             if (sort == "Pas touchés depuis un an") big = big.Where(f => f.Write < DateTime.UtcNow.AddYears(-1));
             var l = (sort == "Plus récents" ? big.OrderByDescending(f => f.Write) : big.OrderByDescending(f => f.Size)).ToList(); double max = Math.Max(1, l.Count > 0 ? l.Max(f => f.Size) : 1);
             PageNote.Text = l.Count.ToString("N0") + " de plus de 10 Mo  ·  " + Fmt.Size(l.Sum(f => f.Size));
-            FileList.ItemsSource = l.Take(500).Select(f =>
+            FileList.ItemsSource = l.Take(20000).Select(f =>
             {
                 var p = f.Path;
                 return Pickable(new Row { Align = true, Icon = Ui.KindIcon(Kinds.OfFile(f.Name)), Title = f.Name, Sub = Places.Up(p), Value = Fmt.Size(f.Size), Note = f.Write.ToLocalTime().ToString("d MMM yyyy"), Ratio = f.Size / max, BarWidth = 80, OpenIt = () => Reveal(p) }, Aim(null, f, p));
             }).ToList();
+            AllState();
         }
     }
 }

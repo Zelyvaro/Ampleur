@@ -52,9 +52,10 @@
     <Style x:Key="Check" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
-        <Border x:Name="B" Width="22" Height="22" CornerRadius="7" Background="#22261D" BorderBrush="#4A5040" BorderThickness="1.5">
-          <TextBlock x:Name="T" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="13" Foreground="#12140F" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="Background" Value="#C8F169"/><Setter TargetName="B" Property="BorderBrush" Value="#C8F169"/><Setter TargetName="T" Property="Visibility" Value="Visible"/></Trigger>
+        <!-- Le fond transparent rend toute la zone cliquable, pas seulement le carré. -->
+        <Grid Background="Transparent"><Border x:Name="B" Width="22" Height="22" CornerRadius="7" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" Background="#22261D" BorderBrush="#4A5040" BorderThickness="1.5">
+          <TextBlock x:Name="T" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="13" Foreground="#12140F" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/></Border></Grid>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#C8F169"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="Background" Value="#C8F169"/><Setter TargetName="B" Property="BorderBrush" Value="#C8F169"/><Setter TargetName="T" Property="Visibility" Value="Visible"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Switch" TargetType="CheckBox">

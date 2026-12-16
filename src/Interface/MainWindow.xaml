@@ -17,7 +17,7 @@
           <Button Style="{StaticResource Flat}" Background="{Binding Back}" Visibility="{Binding ShowRow}" Click="RowClick" Focusable="{Binding CanClick}" Padding="{Binding Pad}" Margin="0,1" HorizontalContentAlignment="Stretch">
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <CheckBox Style="{StaticResource Check}" Visibility="{Binding ShowCheck}" IsChecked="{Binding On}" IsEnabled="{Binding Enabled}" Margin="0,0,16,0" AutomationProperties.Name="{Binding Title}"/>
+              <CheckBox Style="{StaticResource Check}" Visibility="{Binding ShowCheck}" IsChecked="{Binding On}" IsEnabled="{Binding Enabled}" Width="50" Padding="12,0,0,0" Margin="-12,-8,0,-8" AutomationProperties.Name="{Binding Title}"/>
               <TextBlock Grid.Column="1" Text="{Binding Icon}" Visibility="{Binding ShowIcon}" Foreground="{Binding Tint}" FontFamily="{StaticResource Icons}" FontSize="18" Width="36" VerticalAlignment="Center"/>
               <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="{Binding TitleSize}"/>
@@ -69,6 +69,7 @@
       <DockPanel Grid.Row="1" Margin="0,0,26,18">
         <Button x:Name="ScanBtn" DockPanel.Dock="Right" Style="{StaticResource Soft}" Content="Analyser" Click="ScanClick" Margin="8,0,0,0"/>
         <StackPanel x:Name="Drives" DockPanel.Dock="Right" Orientation="Horizontal"/>
+        <Button x:Name="AllBtn" DockPanel.Dock="Right" Style="{StaticResource Soft}" Content="Tout sélectionner" Click="AllClick" Margin="8,0,0,0" Visibility="Collapsed"/>
         <TextBox x:Name="Find" DockPanel.Dock="Right" Style="{StaticResource Search}" Tag="Rechercher" Margin="0,0,6,0" TextChanged="FindChanged"/>
         <StackPanel Orientation="Horizontal"><TextBlock x:Name="PageTitle" Style="{StaticResource H1}"/><TextBlock x:Name="PageNote" Style="{StaticResource Faint}" VerticalAlignment="Bottom" Margin="14,0,0,5"/></StackPanel>
       </DockPanel>
@@ -139,7 +140,7 @@
         </DockPanel>
 
         <!-- 5 Doublons -->
-        <DockPanel Visibility="Collapsed"><StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14"><Button x:Name="DupBtn" Style="{StaticResource Primary}" Content="Chercher les doublons" Click="DupClick"/><Button x:Name="DupPick" Style="{StaticResource Soft}" Content="Garder une copie de chaque" Margin="10,0,0,0" Click="DupPickClick"/></StackPanel><Border x:Name="DupPanel" Style="{StaticResource Panel}"><ItemsControl x:Name="DupList" Style="{StaticResource Rows}"/></Border></DockPanel>
+        <DockPanel Visibility="Collapsed"><StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14"><Button x:Name="DupBtn" Style="{StaticResource Primary}" Content="Chercher les doublons" Click="DupClick"/></StackPanel><Border x:Name="DupPanel" Style="{StaticResource Panel}"><ItemsControl x:Name="DupList" Style="{StaticResource Rows}"/></Border></DockPanel>
 
         <!-- 6 Jeux et applis -->
         <DockPanel Visibility="Collapsed"><StackPanel x:Name="AppKinds" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12"/><Border Style="{StaticResource Panel}"><ItemsControl x:Name="AppList" Style="{StaticResource Rows}"/></Border></DockPanel>

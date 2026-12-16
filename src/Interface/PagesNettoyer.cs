@@ -28,8 +28,35 @@ namespace Ampleur
             if (can) r.DeleteIt = () => { if (allow != null && !chosen.ContainsKey(t.Path) && !allow()) return; Remove(new List<Target> { t }); };
             return r;
         }
+        /* Tout sélectionner : les lignes affichées, ou toutes les copies sauf une pour les doublons. */
+        bool bulk;
+        static bool Pickable(Row r) => r.Checked != null && r.Enabled && !r.Toggle && !r.Locked && !r.Header;
+        List<Row> PickRows() => ((page == 2 ? DirList : page == 3 ? FileList : page == 4 ? CleanList : null)?.ItemsSource as IEnumerable<Row>)?.Where(Pickable).ToList() ?? new List<Row>();
+        IEnumerable<List<FileItem>> DupGroups() { var find = Find.Text.Trim(); return (dups ?? new List<List<FileItem>>()).Where(g => find == "" || g.Any(f => Has(f.Path, find))).Take(2000); }
+        bool AllPicked() => page == 5 ? DupGroups().All(g => g.Count(f => !chosen.ContainsKey(f.Path) && Places.CanDelete(f.Path)) <= 1) : PickRows().All(r => r.On);
+        void AllState()
+        {
+            if (bulk) return;
+            AllBtn.Visibility = page == 5 ? (DupGroups().Any() ? Visibility.Visible : Visibility.Collapsed) : PickRows().Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            AllBtn.Content = AllPicked() ? "Tout désélectionner" : "Tout sélectionner";
+        }
+        void AllClick(object s, RoutedEventArgs e)
+        {
+            if (busy) return;
+            bool on = !AllPicked();
+            if (page == 5)
+            {
+                // La copie la plus ancienne de chaque groupe est gardée.
+                chosen.Clear();
+                if (on) foreach (var g in DupGroups()) foreach (var f in g.OrderBy(f => f.Write).ThenBy(f => f.Path.Length).Skip(1)) if (Places.CanDelete(f.Path)) chosen[f.Path] = Aim(null, f, f.Path);
+                PickSum(); Keep(DupList, ShowDups); if (on) Toast("Une copie de chaque est gardée"); return;
+            }
+            bulk = true; try { foreach (var r in PickRows()) r.On = on; } finally { bulk = false; }
+            if (page == 4) CleanSum(); else PickSum();
+        }
         void PickSum()
         {
+            if (bulk) return; AllState();
             PickBar.Visibility = chosen.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             PickTotal.Text = Fmt.Size(chosen.Values.Sum(t => t.Size)); PickInfo.Text = chosen.Count + (chosen.Count > 1 ? " éléments" : " élément");
         }
@@ -93,7 +120,7 @@ namespace Ampleur
         }
         static string Section(Rule r) => !r.Safe ? "À vérifier" : r.Id.StartsWith("appli:") ? "Applications" : r.Sub == "Cache du navigateur" ? "Navigateurs" : "Système";
         List<Rule> Chosen() => rules.Where(r => picked.Contains(r.Id) && Usable(r) && !r.IsBusy).ToList();
-        void CleanSum() { var c = Chosen(); CleanTotal.Text = Fmt.Size(c.Sum(r => r.Size)); CleanInfo.Text = rules.Count == 0 ? "Rien à nettoyer" : "sélectionnés"; CleanBtn.IsEnabled = c.Count > 0; }
+        void CleanSum() { if (bulk) return; AllState(); var c = Chosen(); CleanTotal.Text = Fmt.Size(c.Sum(r => r.Size)); CleanInfo.Text = rules.Count == 0 ? "Rien à nettoyer" : "sélectionnés"; CleanBtn.IsEnabled = c.Count > 0; }
         async void CleanClick(object s, RoutedEventArgs e)
         {
             var l = Chosen(); if (busy || l.Count == 0) return;
@@ -118,9 +145,9 @@ namespace Ampleur
         void ShowDups()
         {
             PageNote.Text = dups == null ? "Fichiers identiques de 10 Mo et plus" : dups.Count == 0 ? "Aucun doublon" : Fmt.Size(dups.Sum(g => g[0].Size * (g.Count - 1))) + " en double";
-            DupPanel.Visibility = DupPick.Visibility = dups?.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            var rows = new List<Row>(); var find = Find.Text.Trim();
-            foreach (var g in (dups ?? new List<List<FileItem>>()).Where(g => find == "" || g.Any(f => Has(f.Path, find))).Take(200))
+            DupPanel.Visibility = dups?.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var rows = new List<Row>();
+            foreach (var g in DupGroups())
             {
                 rows.Add(new Row { Header = true, Title = g[0].Name, Value = g.Count + " copies de " + Fmt.Size(g[0].Size) });
                 foreach (var f in g)
@@ -131,15 +158,7 @@ namespace Ampleur
                         () => { if (g.Any(o => o != f && !chosen.ContainsKey(o.Path))) return true; Toast("Garde au moins une copie"); return false; }));
                 }
             }
-            DupList.ItemsSource = rows;
-        }
-        /// <summary>Garde la copie la plus ancienne de chaque groupe et sélectionne les autres.</summary>
-        void DupPickClick(object s, RoutedEventArgs e)
-        {
-            if (busy || dups == null) return;
-            chosen.Clear();
-            foreach (var g in dups.Take(200)) foreach (var f in g.OrderBy(f => f.Write).ThenBy(f => f.Path.Length).Skip(1)) if (Places.CanDelete(f.Path)) chosen[f.Path] = Aim(null, f, f.Path);
-            PickSum(); ShowDups();
+            DupList.ItemsSource = rows; AllState();
         }
         async void DupClick(object s, RoutedEventArgs e)
         {

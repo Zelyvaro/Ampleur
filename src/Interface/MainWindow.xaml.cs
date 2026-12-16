@@ -129,6 +129,7 @@ namespace Ampleur
             Find.Visibility = new[] { 0, 4, 9, 10 }.Contains(p) ? Visibility.Collapsed : Visibility.Visible;
             for (int i = 0; i < navs.Count; i++) { Pages.Children[i].Visibility = i == p ? Visibility.Visible : Visibility.Collapsed; navs[i].IsChecked = i == p; }
             if (p != 7) pulse?.Stop();
+            AllBtn.Visibility = Visibility.Collapsed;
             Refresh();
         }
         void Refresh()
@@ -189,7 +190,7 @@ namespace Ampleur
         internal void Toast(string t) { ToastText.Text = t; ToastBox.Visibility = Visibility.Visible; toast?.Stop(); toast = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.5) }; toast.Tick += (s, e) => { toast.Stop(); ToastBox.Visibility = Visibility.Collapsed; }; toast.Start(); }
 
         static Row Of(object s) => (Row)((FrameworkElement)s).DataContext;
-        void RowClick(object s, RoutedEventArgs e) { e.Handled = true; if (busy) return; var r = Of(s); if (r.Click != null) r.Click(); else if (r.Enabled && r.Checked != null && !r.Toggle) r.On = !r.On; }
+        void RowClick(object s, RoutedEventArgs e) { e.Handled = true; if (busy || e.OriginalSource != s) return; var r = Of(s); if (r.Click != null) r.Click(); else if (r.Enabled && r.Checked != null && !r.Toggle) r.On = !r.On; }
         void OpenClick(object s, RoutedEventArgs e) { e.Handled = true; Of(s).OpenIt?.Invoke(); }
         void DeleteClick(object s, RoutedEventArgs e) { e.Handled = true; Of(s).DeleteIt?.Invoke(); }
         void ActClick(object s, RoutedEventArgs e) { e.Handled = true; Of(s).Act?.Invoke(); }
@@ -214,6 +215,30 @@ namespace Ampleur
                 var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b));
                 using (var f = File.Create(Path.Combine(capture, name + ".png"))) p.Save(f);
             }
+            var said = new List<string>();
+            // Clic sur neuf points de la zone de la case : chacun doit la changer, une seule fois.
+            async Task Press(string name, ItemsControl list)
+            {
+                await Task.Delay(700); UpdateLayout(); int ok = 0, n = 0;
+                CheckBox Box(DependencyObject o) { if (o is CheckBox c && c.IsVisible && c.IsEnabled && c.ActualWidth == 50) return c; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var r = Box(VisualTreeHelper.GetChild(o, i)); if (r != null) return r; } return null; }
+                var box = Box(list); if (box == null) { said.Add(name + " : aucune case"); return; }
+                var row = (Row)box.DataContext; var at = dir; bool start = row.On;
+                foreach (var y in new[] { 0.08, 0.5, 0.92 }) foreach (var x in new[] { 0.08, 0.45, 0.9 })
+                {
+                    n++; bool was = row.On; DependencyObject hit = InputHitTest(box.TranslatePoint(new Point(box.ActualWidth * x, box.ActualHeight * y), this)) as DependencyObject;
+                    while (hit != null && !(hit is System.Windows.Controls.Primitives.ButtonBase)) hit = VisualTreeHelper.GetParent(hit);
+                    if (hit != null) typeof(System.Windows.Controls.Primitives.ButtonBase).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(hit, null);
+                    if (row.On != was && dir == at) ok++;
+                }
+                if (row.On != start) row.On = start;
+                AllClick(null, null); int on = list.Items.Cast<Row>().Count(r => r.On), can = list.Items.Cast<Row>().Count(Pickable); string after = (string)AllBtn.Content;
+                await Shot("tout-" + name); AllClick(null, null);
+                said.Add(name + " : " + ok + "/" + n + " clics justes, zone " + box.ActualWidth + "x" + (int)box.ActualHeight + ", tout sélectionner " + on + "/" + can + " puis « " + after + " », ensuite " + list.Items.Cast<Row>().Count(r => r.On));
+            }
+            dir = scan.Root.Find(Places.Profile) ?? scan.Root;
+            Show(2); await Press("explorer", DirList); Show(3); Find.Text = "appdata"; await Task.Delay(500); await Press("fichiers", FileList); Show(4); await Press("nettoyage", CleanList);
+            foreach (var r in rules) if (r.Safe) picked.Add(r.Id); else picked.Remove(r.Id);
+            File.WriteAllLines(Path.Combine(capture, "clics.txt"), said);
             for (int i = 0; i < navs.Count; i++) { Show(i); if (i == 7) await Task.Delay(9000); await Shot(i.ToString("00")); }
             // Sélection puis question, refusée : rien n'est supprimé.
             Show(3); foreach (var r in ((IEnumerable<Row>)FileList.ItemsSource).Where(r => r.Enabled).Take(3)) r.On = true; await Shot("12");
@@ -224,7 +249,7 @@ namespace Ampleur
             var own = scan.Root.AllBig().Where(f => f.Name.StartsWith("ampleur-temoin") && f.Path.StartsWith(capture, StringComparison.OrdinalIgnoreCase)).ToList();
             if (own.Count > 1)
             {
-                dups = new List<List<FileItem>> { own }; Show(5); DupPickClick(null, null); await Shot("15"); Unpick();
+                dups = new List<List<FileItem>> { own }; Show(5); AllClick(null, null); await Shot("15"); Unpick();
                 Show(3); Find.Text = "ampleur-temoin"; await Task.Delay(600);
                 foreach (var r in ((IEnumerable<Row>)FileList.ItemsSource).Take(own.Count)) if (chosen.Count < own.Count) r.On = true;
                 if (chosen.Count == own.Count && chosen.Keys.All(p => p.StartsWith(capture, StringComparison.OrdinalIgnoreCase)))
