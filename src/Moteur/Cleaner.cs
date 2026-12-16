@@ -213,7 +213,7 @@ namespace Ampleur
         public static long Clean(Rule r, CancellationToken ct)
         {
             if (r.Busy()) return 0;
-            if (r.Act != null) { long was = r.Measure(); r.Act(); return Math.Max(0, was - r.Measure()); }
+            if (r.Act != null) { long was = r.Measure(); r.Act(); long got = Math.Max(0, was - r.Measure()); if (got > 0) Journal.Add("Nettoyage", r.Name, r.Sub, got); return got; }
             long freed = 0;
             // Nouvelle mesure juste avant de supprimer : l'état du disque a pu changer depuis l'affichage.
             Measure(r, ct);
@@ -226,6 +226,7 @@ namespace Ampleur
                 long left = Directory.Exists(e.Path) ? SizeOf(e.Path, out _, ct) : File.Exists(e.Path) ? e.Size : 0;
                 freed += Math.Max(0, e.Size - left);
             }
+            if (freed > 0) Journal.Add("Nettoyage", r.Name, r.Sub, freed);
             return freed;
         }
     }

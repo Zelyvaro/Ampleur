@@ -14,9 +14,23 @@ namespace Ampleur
     {
         public string Icon { get; set; } = "";
         public string Title { get; set; }
-        public string Sub { get; set; }
-        public string Value { get; set; }
-        public double Ratio { get; set; } = -1;
+        string sub, value; double ratio = -1;
+        public string Sub { get => sub; set { if (sub == value) return; sub = value; Raise(nameof(Sub)); } }
+        public string Value { get => value; set { if (this.value == value) return; this.value = value; Raise(nameof(Value)); } }
+        public double Ratio { get => ratio; set { if (ratio == value) return; ratio = value; Raise(nameof(Ratio)); } }
+        /// <summary>Petite précision sous la valeur.</summary>
+        public string Note { get; set; }
+        public Visibility ShowNote => string.IsNullOrEmpty(Note) ? Visibility.Collapsed : Visibility.Visible;
+        public Brush ValueTint { get; set; } = Ui.Ink;
+        public double BarWidth { get; set; } = 110;
+        public double ValueWidth { get; set; } = 78;
+        /// <summary>Famille de lignes : plus grande, avec une flèche pour l'ouvrir.</summary>
+        public bool Group, Selected; public int Level;
+        public string Chevron { get; set; }
+        public Visibility ShowChevron => Chevron != null ? Visibility.Visible : Visibility.Collapsed;
+        public double TitleSize => Group ? 15.5 : 14;
+        public Thickness Pad => new Thickness(12 + Level * 26, Group ? 12 : 8, 12, Group ? 12 : 8);
+        public Brush Back => Selected ? Ui.Picked : Brushes.Transparent;
         public Brush Tint { get; set; } = Ui.Accent;
         public bool Header { get; set; }
         public string ActionText { get; set; }
@@ -31,11 +45,13 @@ namespace Ampleur
         Visibility Gap => Align ? Visibility.Hidden : Visibility.Collapsed;
         public Visibility ShowSub => string.IsNullOrEmpty(Sub) ? Visibility.Collapsed : Visibility.Visible;
         public Visibility ShowOpen => OpenIt != null ? Visibility.Visible : Gap;
-        public Visibility ShowDelete => DeleteIt != null ? Visibility.Visible : ActionText != null ? Visibility.Collapsed : Gap;
+        public Visibility ShowDelete => DeleteIt != null ? Visibility.Visible : ActionText != null || Toggle ? Visibility.Collapsed : Gap;
         public Visibility ShowAct => ActionText != null ? Visibility.Visible : Visibility.Collapsed;
-        public Visibility ShowCheck => Checked != null && !Toggle ? Visibility.Visible : Visibility.Collapsed;
+        /// <summary>Élément protégé : la case disparaît mais garde sa place.</summary>
+        public bool Locked;
+        public Visibility ShowCheck => Locked ? Visibility.Hidden : Checked != null && !Toggle ? Visibility.Visible : Visibility.Collapsed;
         public Visibility ShowToggle => Checked != null && Toggle ? Visibility.Visible : Visibility.Collapsed;
-        public Visibility ShowIcon => Checked != null && !Toggle ? Visibility.Collapsed : Visibility.Visible;
+        public Visibility ShowIcon => Icon == "" ? Visibility.Collapsed : Visibility.Visible;
         public Visibility ShowRow => Header ? Visibility.Collapsed : Visibility.Visible;
         public Visibility ShowHeader => Header ? Visibility.Visible : Visibility.Collapsed;
         public bool Enabled { get; set; } = true;
@@ -49,13 +65,37 @@ namespace Ampleur
     static class Ui
     {
         public static SolidColorBrush B(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
-        public static readonly SolidColorBrush Accent = B("#C8F169"), Ink = B("#F2F4EC"), Dim = B("#969C8A"), Dark = B("#12140F");
+        public static readonly SolidColorBrush Accent = B("#C8F169"), Ink = B("#F2F4EC"), Dim = B("#969C8A"), Dark = B("#12140F"), Picked = B("#23281B"), Good = B("#7FD89A"), Warn = B("#FFD84D"), Bad = B("#FF8A70");
         public static readonly Typeface Face = new Typeface(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-        public static readonly Dictionary<Cat, Tuple<string, Brush>> Cats = new Dictionary<Cat, Tuple<string, Brush>> {
-            { Cat.Jeux, T("Jeux", "#C8F169") }, { Cat.Applications, T("Applications", "#5CC8FF") }, { Cat.Donnees, T("Données des applis", "#FF9F5A") },
-            { Cat.Perso, T("Fichiers personnels", "#F277B6") }, { Cat.Telechargements, T("Téléchargements", "#FFD84D") }, { Cat.Windows, T("Windows", "#8C7BFF") },
-            { Cat.Systeme, T("Mémoire et veille", "#3FC79A") }, { Cat.Autres, T("Autres dossiers", "#A9AE9D") }, { Cat.Cache, T("Caché par Windows", "#5A5F50") } };
-        static Tuple<string, Brush> T(string n, string c) => Tuple.Create(n, (Brush)B(c));
+        public sealed class CatLook { public string Name, Icon, Sub; public Brush Tint; }
+        static CatLook L(string n, string icon, string c, string sub) => new CatLook { Name = n, Icon = icon, Tint = B(c), Sub = sub };
+        public static readonly Dictionary<Cat, CatLook> Cats = new Dictionary<Cat, CatLook> {
+            { Cat.Jeux, L("Jeux", "\uE7FC", "#C8F169", "Jeux, mods, sauvegardes et lanceurs") }, { Cat.Applications, L("Applications", "\uE71D", "#5CC8FF", "Programmes et leurs données") },
+            { Cat.Navigateurs, L("Navigateurs", "\uE774", "#4FD6C0", "Programmes, profils et caches") }, { Cat.Dev, L("Développement", "\uE943", "#FF9F5A", "Outils, paquets et modèles d'IA") },
+            { Cat.Perso, L("Fichiers personnels", "\uE77B", "#F277B6", "Bureau, documents, photos, vidéos") }, { Cat.Temp, L("Temporaire et corbeille", "\uEA99", "#FFD84D", "Restes, rapports de plantage, shaders") },
+            { Cat.Windows, L("Windows", "\uE7F8", "#8C7BFF", "Système, mises à jour et services") }, { Cat.Systeme, L("Mémoire et veille", "\uE950", "#6E8BFF", "Réservé par Windows") },
+            { Cat.Autres, L("Autres dossiers", "\uE8B7", "#A9AE9D", "À la racine du disque") }, { Cat.Cache, L("Caché par Windows", "\uE72E", "#6C7260", "Illisible sans les droits complets") } };
+        public static string KindIcon(string k) => k == "Vidéos" ? "\uE714" : k == "Images" ? "\uEB9F" : k == "Musique et sons" ? "\uE8D6" : k == "Archives" ? "\uE7B8" : k.StartsWith("Installeurs") ? "\uE958" : k == "Programmes" ? "\uE756"
+            : k == "Documents" ? "\uE8A5" : k == "Données de jeux" ? "\uE7FC" : k == "3D et création" ? "\uE790" : k == "Modèles d'IA" ? "\uE945" : k.StartsWith("Code") ? "\uE943" : k.StartsWith("Bases") ? "\uE9F9" : "\uE7C3";
+        public static Brush Mood(Mood m) => m == Ampleur.Mood.Good ? Good : m == Ampleur.Mood.Warn ? Warn : m == Ampleur.Mood.Bad ? Bad : Dim;
+    }
+
+    /// <summary>Petit graphique des deux dernières minutes.</summary>
+    sealed class Spark : FrameworkElement
+    {
+        readonly List<double> values = new List<double>(); public string Line { get; set; } = "#C8F169";
+        /// <summary>Échelle fixe de 0 à 1, sinon calée sur le plus haut point.</summary>
+        public bool Auto;
+        public void Add(double v) { values.Add(v); if (values.Count > 60) values.RemoveAt(0); InvalidateVisual(); }
+        protected override void OnRender(DrawingContext g)
+        {
+            double w = ActualWidth, h = ActualHeight; if (w <= 0 || values.Count < 2) return;
+            double max = Auto ? Math.Max(1, values.Max()) : 1, step = w / 59, x0 = w - (values.Count - 1) * step;
+            Point P(int i) => new Point(x0 + i * step, h - 2 - Math.Min(1, values[i] / max) * (h - 4));
+            var line = new StreamGeometry(); using (var c = line.Open()) { c.BeginFigure(P(0), false, false); for (int i = 1; i < values.Count; i++) c.LineTo(P(i), true, true); }
+            var fill = new StreamGeometry(); using (var c = fill.Open()) { c.BeginFigure(new Point(x0, h), true, true); for (int i = 0; i < values.Count; i++) c.LineTo(P(i), false, false); c.LineTo(new Point(w, h), false, false); }
+            var b = Ui.B(Line); g.PushOpacity(0.14); g.DrawGeometry(b, null, fill); g.Pop(); g.DrawGeometry(null, new Pen(b, 2) { LineJoin = PenLineJoin.Round }, line);
+        }
     }
 
     /// <summary>Barre du disque, un segment par usage.</summary>

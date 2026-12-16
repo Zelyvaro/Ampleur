@@ -19,17 +19,29 @@ namespace Ampleur
         public string Name; public Node Parent; public List<Node> Dirs = new List<Node>();
         public List<FileItem> Big = new List<FileItem>();
         public long Own, Total; public int Files; public bool Denied;
+        /// <summary>Date du fichier modifié le plus récemment, sous-dossiers compris.</summary>
+        public DateTime Newest;
         public string Path => Parent == null ? Name : Places.Join(Parent.Path, Name);
 
         public long Sum()
         {
             Total = Own;
-            foreach (var d in Dirs) Total += d.Sum();
+            foreach (var d in Dirs) { Total += d.Sum(); if (d.Newest > Newest) Newest = d.Newest; }
             return Total;
         }
         void Shrink(long by) { for (var n = this; n != null; n = n.Parent) n.Total -= by; }
         public void Detach() { if (Parent != null && Parent.Dirs.Remove(this)) Parent.Shrink(Total); }
         public void Detach(FileItem f) { if (!Big.Remove(f)) return; Own -= f.Size; Shrink(f.Size); }
+        /// <summary>Remplace le contenu par une analyse plus récente du même dossier.</summary>
+        public void Replace(Node fresh)
+        {
+            long gone = Total - fresh.Total;
+            Dirs = fresh.Dirs; foreach (var d in Dirs) d.Parent = this;
+            Big = fresh.Big; foreach (var f in Big) f.Dir = this;
+            Own = fresh.Own; Files = fresh.Files; Newest = fresh.Newest; Denied = fresh.Denied;
+            Shrink(gone);
+        }
+        public int AllFiles { get { int n = 0; var s = new Stack<Node>(); s.Push(this); while (s.Count > 0) { var x = s.Pop(); n += x.Files; foreach (var d in x.Dirs) s.Push(d); } return n; } }
         public IEnumerable<FileItem> AllBig()
         {
             var todo = new Stack<Node>(); todo.Push(this);
@@ -57,7 +69,9 @@ namespace Ampleur
 
     sealed class ScanResult
     {
+        public Dictionary<string, long[]> Types;
         public Node Root; public long Size, Free, Files; public int Denied; public TimeSpan Time;
+        public void Count(Dictionary<string, long[]> t, int sign) { foreach (var k in t) { if (!Types.TryGetValue(k.Key, out var v)) Types[k.Key] = v = new long[2]; v[0] += sign * k.Value[0]; v[1] += sign * k.Value[1]; } }
         public long Used => Size - Free;
         /// <summary>Espace occupé que l'analyse n'a pas pu attribuer à un fichier visible.</summary>
         public long Hidden => Math.Max(0, Used - Root.Total);
@@ -78,25 +92,29 @@ namespace Ampleur
             var work = new ConcurrentStack<Tuple<Node, string>>();
             pending = 1; work.Push(Tuple.Create(top, root));
             int count = Math.Max(4, Math.Min(12, Environment.ProcessorCount));
+            var types = new ConcurrentBag<Dictionary<string, long[]>>();
             var threads = Enumerable.Range(0, count).Select(_ => Task.Factory.StartNew(() =>
             {
                 var items = new List<Native.FindData>(256);
+                var ext = new Dictionary<string, long[]>(StringComparer.OrdinalIgnoreCase); types.Add(ext);
                 while (Volatile.Read(ref pending) > 0 && !ct.IsCancellationRequested)
                 {
                     if (!work.TryPop(out var w)) { Thread.Sleep(1); continue; }
-                    try { One(w.Item1, w.Item2, items, work, store); }
+                    try { One(w.Item1, w.Item2, items, work, store, ext); }
                     finally { Interlocked.Decrement(ref pending); }
                 }
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
             Task.WaitAll(threads);
             ct.ThrowIfCancellationRequested();
             top.Sum();
-            var r = new ScanResult { Root = top, Files = files, Denied = denied, Time = DateTime.UtcNow - t };
+            var all = new Dictionary<string, long[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t1 in types) foreach (var k in t1) { if (!all.TryGetValue(k.Key, out var v)) all[k.Key] = v = new long[2]; v[0] += k.Value[0]; v[1] += k.Value[1]; }
+            var r = new ScanResult { Types = all, Root = top, Files = files, Denied = denied, Time = DateTime.UtcNow - t };
             try { var d = new DriveInfo(root); r.Size = d.TotalSize; r.Free = d.TotalFreeSpace; } catch { r.Size = top.Total; }
             return r;
         }, ct);
 
-        void One(Node n, string path, List<Native.FindData> items, ConcurrentStack<Tuple<Node, string>> work, string store)
+        void One(Node n, string path, List<Native.FindData> items, ConcurrentStack<Tuple<Node, string>> work, string store, Dictionary<string, long[]> ext)
         {
             if (!Native.List(path, items)) { n.Denied = true; Interlocked.Increment(ref denied); return; }
             bool inStore = path.StartsWith(store, StringComparison.OrdinalIgnoreCase);
@@ -119,7 +137,11 @@ namespace Ampleur
                 // WinSxS : la plupart des fichiers sont les mêmes que ceux de System32, déjà comptés.
                 if (inStore && s > 0 && Native.Links(Places.Join(path, d.Name), out _) > 1) s = 0;
                 own += s; n.Files++;
-                if (s >= BigFile) n.Big.Add(new FileItem { Dir = n, Name = d.Name, Size = s, Write = d.Write, Cloud = d.IsCloud });
+                var w = d.Write; if (w > n.Newest) n.Newest = w;
+                int dot = d.Name.LastIndexOf('.'); var x = dot <= 0 || d.Name.Length - dot > 12 ? "" : d.Name.Substring(dot);
+                if (!ext.TryGetValue(x, out var e)) ext[x] = e = new long[2];
+                e[0] += s; e[1]++;
+                if (s >= BigFile) n.Big.Add(new FileItem { Dir = n, Name = d.Name, Size = s, Write = w, Cloud = d.IsCloud });
             }
             n.Own = own;
             Interlocked.Add(ref files, n.Files); Interlocked.Add(ref bytes, own);

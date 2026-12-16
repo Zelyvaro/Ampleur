@@ -7,7 +7,7 @@
     <RootNamespace>Ampleur</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\src\Native.cs;..\src\Scanner.cs;..\src\Places.cs;..\src\Insight.cs;..\src\Cleaner.cs;..\src\Apps.cs;..\src\Updater.cs" />
+    <Compile Include="..\src\Moteur\*.cs" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Management" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />

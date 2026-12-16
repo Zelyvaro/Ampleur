@@ -13,7 +13,7 @@ namespace Ampleur
 {
     sealed class AppItem
     {
-        public string Name, Folder, Uninstall, Source; public long Size; public DateTime? Played; public bool Game;
+        public string Name, Folder, Uninstall, Source; public long Size; public DateTime? Played; public bool Game; public string Id;
     }
 
     static class Apps
@@ -54,7 +54,7 @@ namespace Ampleur
                         long.TryParse(V("SizeOnDisk"), out var size); long.TryParse(V("LastPlayed"), out var played);
                         if (V("installdir") != "" && Regex.IsMatch(V("appid"), @"^\d+$") && V("appid") != "228980")
                             a = new AppItem { Name = V("name"), Folder = Path.Combine(lib, @"steamapps\common", V("installdir")), Size = size, Source = "Steam", Game = true,
-                                Played = played > 86400 ? DateTimeOffset.FromUnixTimeSeconds(played).LocalDateTime : (DateTime?)null, Uninstall = "steam://uninstall/" + V("appid") };
+                                Played = played > 86400 ? DateTimeOffset.FromUnixTimeSeconds(played).LocalDateTime : (DateTime?)null, Uninstall = "steam://uninstall/" + V("appid"), Id = V("appid") };
                     }
                     catch { }
                     if (a != null) yield return a;
@@ -79,8 +79,6 @@ namespace Ampleur
                 if (a != null) yield return a;
             }
         }
-
-        public static IEnumerable<string> GameFolders() => Steam().Concat(Epic()).Select(a => a.Folder).ToList();
 
         public static List<AppItem> All(Node scan)
         {
@@ -112,6 +110,7 @@ namespace Ampleur
             // La taille annoncée par l'installeur est souvent fausse : on prend celle mesurée sur le disque.
             if (scan != null)
                 foreach (var a in list.Where(a => a.Folder != null)) { var n = scan.Find(a.Folder); if (n != null && n.Total > 0) a.Size = n.Total; }
+            foreach (var a in list) if (a.Folder != null && a.Folder.Split('\\').Any(Sources.IsGameDir)) a.Game = true;
             return list.OrderByDescending(a => a.Size).ToList();
         }
 
@@ -208,6 +207,11 @@ namespace Ampleur
             catch { return -1; }
         }
         public static void CleanComponents() { int c = Exec("dism.exe", "/Online /Cleanup-Image /StartComponentCleanup"); if (c != 0 && c != 3010) throw new InvalidOperationException(); }
+
+        public static void Repair() { Exec("dism.exe", "/Online /Cleanup-Image /RestoreHealth"); if (Exec("sfc.exe", "/scannow") != 0) throw new InvalidOperationException(); }
+        public static void FlushDns() { if (Exec("ipconfig.exe", "/flushdns") != 0) throw new InvalidOperationException(); }
+        /// <summary>Laisse Windows choisir : TRIM pour un SSD, défragmentation pour un disque dur.</summary>
+        public static void Optimize(string drive) { if (Exec("defrag.exe", drive.Substring(0, 2) + " /O") != 0) throw new InvalidOperationException(); }
 
         /// <summary>Windows.old appartient au système : on laisse l'outil de Windows le retirer.</summary>
         public static void RemoveWindowsOld()

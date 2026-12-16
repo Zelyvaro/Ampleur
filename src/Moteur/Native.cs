@@ -125,6 +125,7 @@ namespace Ampleur
         /// <summary>Supprime définitivement. Les fichiers en cours d'utilisation restent en place. Renvoie le nombre d'éléments gardés.</summary>
         public static int Delete(string path, CancellationToken ct)
         {
+            if (Places.Only != null && !Places.Under(path, Places.Only)) throw new InvalidOperationException("Hors du dossier de test : " + path);
             uint a = GetFileAttributesW(Long(path));
             if (a == NoAttr) return 0;
             if ((a & 0x10) == 0) return Kill(path, a, false) ? 0 : 1;
@@ -143,19 +144,6 @@ namespace Ampleur
             }
             if (kept == 0 && !Kill(path, a, true)) kept++;
             return kept;
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct ShOp { public IntPtr Hwnd; public uint Func; public string From; public string To; public ushort Flags; public bool Aborted; public IntPtr Map; public string Title; }
-        [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref ShOp op);
-
-        /// <summary>Met à la corbeille. Si l'élément est trop gros pour elle, Windows demande confirmation.</summary>
-        public static bool Recycle(IntPtr owner, string path)
-        {
-            if (path.IndexOfAny(new[] { '*', '?' }) >= 0) return false;
-            var op = new ShOp { Hwnd = owner, Func = 3, From = path + "\0\0", Flags = 0x40 | 0x10 | 0x4000 };
-            int r = SHFileOperationW(ref op);
-            return r == 0 && !op.Aborted && !Exists(path);
         }
 
         [StructLayout(LayoutKind.Sequential)] struct BinInfo { public int Cb; public long Size, Count; }

@@ -39,6 +39,7 @@ namespace Ampleur
             }
             var root = Path.GetFullPath(a[0]);
             if (Directory.Exists(root)) { Console.WriteLine("Le dossier de test existe déjà"); return 2; }
+            Places.Only = root;
             var none = CancellationToken.None;
 
             // Les garde-fous, avec le vrai compte.
@@ -53,7 +54,7 @@ namespace Ampleur
             Is(Places.Installed.Count == 1 && !Places.CanDelete(@"C:\Games\Installé\data\a.rpf") && !Places.CanDelete(@"C:\Games") && Places.CanDelete(@"C:\Games\Reste\a.rpf"), "un morceau de jeu installé ne se jette pas");
 
             // Un faux compte.
-            Places.Profile = Path.Combine(root, "compte");
+            Places.Profile = Path.Combine(root, "compte"); Environment.SetEnvironmentVariable("AMPLEUR_DATA", Path.Combine(root, "donnees"));
             string temp = Places.Local + @"\Temp", ext = Path.Combine(root, "ailleurs");
             Make(temp + @"\vieux\sous\a.bin", 500000, 10); Make(temp + @"\vieux.tmp", 300000, 10);
             Make(temp + @"\lecture seule.tmp", 1000, 10); File.SetAttributes(temp + @"\lecture seule.tmp", FileAttributes.ReadOnly);
@@ -112,6 +113,40 @@ namespace Ampleur
             var n = scan.Root.Find(doc); long before = scan.Root.Total, taille = n.Total; n.Detach();
             Is(scan.Root.Total == before - taille && scan.Root.Find(doc) == null, "retrait d'un dossier de l'analyse");
 
+            // Sources : chaque octet compté une fois, et rangé au bon endroit.
+            string pf = Places.Pf, pf86 = Places.Pf86, pd = Places.ProgramData, win = Places.Windows;
+            var pc = Path.Combine(root, "pc"); Places.Profile = pc + @"\Users\moi"; Places.Pf = pc + @"\Program Files"; Places.Pf86 = pc + @"\Program Files (x86)"; Places.ProgramData = pc + @"\ProgramData"; Places.Windows = pc + @"\Windows";
+            Big(Places.Pf86 + @"\Steam\steamapps\common\MonJeu\a.pak", 12, 1); Big(Places.Pf86 + @"\Steam\steamapps\workshop\content\42\1\m.scs", 11, 1); Big(Places.Pf86 + @"\Steam\steam.exe", 10, 1);
+            Big(Places.Pf + @"\Super Outil\outil.exe", 10, 1); Big(Places.Roaming + @"\SuperOutil\donnees.db", 13, 1); Big(Places.Local + @"\Google\Chrome\User Data\x", 10, 1); Big(Places.Pf + @"\Google\Chrome\chrome.exe", 10, 1);
+            Big(Places.Local + @"\Temp\t.tmp", 10, 1); Big(Places.Windows + @"\System32\a.dll", 10, 1); Big(pc + @"\hiberfil.sys", 14, 1); Big(pc + @"\Truc\b.bin", 10, 1);
+            var vue = new Scanner().Run(pc, none).Result; vue.Size = vue.Root.Total; vue.Free = 0;
+            var apps = new System.Collections.Generic.List<AppItem> { new AppItem { Name = "Mon Jeu", Id = "42", Game = true, Folder = Places.Pf86 + @"\Steam\steamapps\common\MonJeu", Uninstall = "x", Source = "Steam" }, new AppItem { Name = "Super Outil 3", Folder = Places.Pf + @"\Super Outil", Uninstall = "x", Source = "" } };
+            var src = Sources.Build(vue, apps);
+            long De(string nom, Cat cat) => (src.FirstOrDefault(x => x.Name == nom && x.Cat == cat)?.Size ?? 0) / M;
+            Is(src.Sum(x => x.Size) == vue.Root.Total, "sources : total exact " + src.Sum(x => x.Size) + " / " + vue.Root.Total);
+            Is(De("Mon Jeu", Cat.Jeux) == 23, "sources : jeu et ses mods réunis"); Is(De("Super Outil 3", Cat.Applications) == 23, "sources : programme et données réunis");
+            Is(De("Google Chrome", Cat.Navigateurs) == 20 && De("Steam", Cat.Jeux) == 10, "sources : navigateur et Steam"); Is(De("Fichiers temporaires", Cat.Temp) == 10 && De("Veille prolongée", Cat.Systeme) == 14 && De("Truc", Cat.Autres) == 10, "sources : temporaires, veille, autres");
+            Is(vue.Types.Sum(t => t.Value[0]) == vue.Root.Total, "types : total exact");
+            Places.Pf = pf; Places.Pf86 = pf86; Places.ProgramData = pd; Places.Windows = win; Places.Profile = Path.Combine(root, "compte");
+
+            // Suppression directe, uniquement dans le dossier de test.
+            bool dehors = false; try { Native.Delete(Path.Combine(Path.GetTempPath(), "ampleur-" + Guid.NewGuid()), none); } catch (InvalidOperationException) { dehors = true; }
+            Is(dehors, "verrou de test : rien hors du dossier de test");
+            int lignes = Journal.All().Count;
+            var interdit = Places.Roaming + @"\Microsoft\Crypto\cle"; Make(interdit, 5000, 1);
+            var arbre = new Scanner().Run(root, none).Result.Root; Target Cible(string p) { var d = arbre.Find(p); var f = d == null ? arbre.Find(Places.Up(p)).Big.First(b => b.Name == Places.Last(p)) : null; return new Target { Path = p, Name = Places.Last(p), Node = d, File = f, Size = d?.Total ?? f.Size }; }
+            var c1 = Cible(doc + @"\nouveau"); var c2 = Cible(doc + @"\presque.bin"); var c3 = Cible(doc + @"\a.bin"); long avant = arbre.Total, bac = Native.BinSize();
+            File.SetLastWriteTimeUtc(doc + @"\a.bin", DateTime.UtcNow.AddHours(1));
+            long rendu = Remover.Run(new System.Collections.Generic.List<Target> { c1, c2, c3, new Target { Path = Places.Up(interdit), Name = "Crypto" } }, (i, t) => { }, none, out int gardes);
+            Is(rendu == 162L * M && gardes == 2 && !Directory.Exists(doc + @"\nouveau") && !File.Exists(doc + @"\presque.bin"), "suppression directe : " + rendu / M + " Mo, " + gardes + " gardés");
+            Is(File.Exists(doc + @"\a.bin") && File.Exists(interdit), "fichier modifié depuis l'analyse et dossier protégé laissés en place");
+            Is(arbre.Total == avant - rendu && Native.BinSize() == bac, "analyse à jour, rien dans la corbeille");
+            Make(doc + @"\mixte\libre.bin", 50000, 1); Make(doc + @"\mixte\pris.bin", 50000, 1); arbre = new Scanner().Run(root, none).Result.Root;
+            using (File.Open(doc + @"\mixte\pris.bin", FileMode.Open, FileAccess.Read, FileShare.None)) rendu = Remover.Run(new System.Collections.Generic.List<Target> { Cible(doc + @"\mixte") }, (i, t) => { }, none, out gardes);
+            Is(gardes == 1 && File.Exists(doc + @"\mixte\pris.bin") && !File.Exists(doc + @"\mixte\libre.bin") && rendu > 0 && arbre.Find(doc + @"\mixte").Total < 60000, "dossier en partie utilisé : reste affiché à sa nouvelle taille");
+            var jl = Journal.All(); Is(jl.Count == lignes + 3 && jl[0].Name == "mixte" && jl[2].Size == 150L * M, "journal des suppressions") ; Is(lignes > 0, "journal des nettoyages");
+            Is(Live.Vital("lsass", null) && Live.Vital("truc", Places.Windows + @"\System32\truc.exe") && !Live.Vital("chrome", @"C:\Program Files\chrome.exe"), "processus de Windows protégés");
+
             // Mise à jour.
             string Json(string tag, string url, string digest) => "{\"tag_name\":\"" + tag + "\",\"assets\":[{\"name\":\"Ampleur.exe\",\"size\":5,\"browser_download_url\":\"" + url + "\",\"digest\":" + digest + "}]}";
             string bon = "https://github.com/" + Updater.Repo + "/releases/download/v2.0.0/Ampleur.exe", sha = "\"sha256:" + new string('a', 64) + "\""; var v1 = new Version(1, 0, 0);
@@ -124,9 +159,6 @@ namespace Ampleur
             Updater.Swap(copie, data, "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"); Updater.CleanUp(copie);
             Is(File.ReadAllBytes(copie).Length == 3 && !File.Exists(copie + ".ancien"), "remplacement du logiciel");
 
-            var jete = ext + @"\test corbeille Ampleur.txt"; Make(jete, 100, 0);
-            Is(Native.Recycle(IntPtr.Zero, jete) && File.Exists(ext + @"\precieux.txt"), "mise à la corbeille");
-
             Console.WriteLine(bad == 0 ? "TOUT EST BON" : bad + " ÉCHEC(S)");
             return bad == 0 ? 0 : 1;
         }
@@ -135,8 +167,19 @@ namespace Ampleur
         {
             var s = new Scanner().Run(Places.SystemDrive, CancellationToken.None).Result;
             Console.WriteLine($"{s.Time.TotalSeconds:0.0} s, {s.Files} fichiers, {s.Denied} refusés, compté {Fmt.Size(s.Root.Total)}, occupé {Fmt.Size(s.Used)}, caché {Fmt.Size(s.Hidden)}");
-            foreach (var c in Insight.Categories(s)) Console.WriteLine("  " + c.Key + " " + Fmt.Size(c.Value));
-            foreach (var c in Insight.Culprits(s, 25)) Console.WriteLine(Fmt.Size(c.Size).PadLeft(9) + "  " + c.Title + "  [" + c.Path + "]");
+            var w0 = Stopwatch.StartNew(); var src = Sources.Build(s, Apps.All(s.Root));
+            Console.WriteLine($"Sources : {src.Count}, total {Fmt.Size(src.Sum(x => x.Size))}, écart {src.Sum(x => x.Size) - s.Root.Total - s.Hidden} octets, {w0.ElapsedMilliseconds} ms");
+            foreach (var g in src.GroupBy(x => x.Cat).OrderByDescending(g => g.Sum(x => x.Size)))
+            {
+                Console.WriteLine("== " + g.Key + " " + Fmt.Size(g.Sum(x => x.Size)) + " (" + g.Count() + ")");
+                foreach (var x in g.Take(16)) Console.WriteLine(Fmt.Size(x.Size).PadLeft(10) + "  " + x.Name + (x.App != null ? " *" : "") + "  < " + string.Join(" | ", x.Parts.OrderByDescending(p => p.Size).Take(4).Select(p => p.Label + " " + Fmt.Size(p.Size) + " " + p.Path)));
+            }
+            foreach (var k in s.Types.GroupBy(t => Kinds.Of(t.Key)).OrderByDescending(k => k.Sum(t => t.Value[0]))) Console.WriteLine(Fmt.Size(k.Sum(t => t.Value[0])).PadLeft(10) + "  " + k.Key + "  " + string.Join(" ", k.OrderByDescending(t => t.Value[0]).Take(6).Select(t => t.Key + "=" + Fmt.Size(t.Value[0]))));
+            foreach (var f in Health.All()) Console.WriteLine($"[{f.Mood}] {f.Group} | {f.Title} | {f.Detail} | {f.Value}");
+            foreach (var v in Health.Services()) Console.WriteLine($"service {v.Title} | {v.Company} | auto {v.Auto} | actif {v.Running}");
+            var live = new Live(); live.Tick(); live.Processes(); Thread.Sleep(1000); live.Tick();
+            Console.WriteLine($"CPU {live.Cpu:0 %}, mémoire {Fmt.Size(live.MemUsed)} / {Fmt.Size(live.MemTotal)}, reçu {Fmt.Size(live.Down)}/s");
+            foreach (var p in live.Processes().OrderByDescending(p => p.Memory).Take(10)) Console.WriteLine($"  {p.Title} x{p.Count} {Fmt.Size(p.Memory)} {p.Cpu:0.0 %} vital {p.Vital}");
             var rules = Cleaner.Rules(); rules.AddRange(Cleaner.Unknown(s.Root, rules));
             foreach (var r in rules) { Cleaner.Measure(r, CancellationToken.None); if (r.Size > 0) Console.WriteLine($"{Fmt.Size(r.Size),9}  {(r.Safe ? "[x]" : "[ ]")} {r.Name}{(r.IsBusy ? " (ouvert)" : "")} | {r.Sub}"); }
             foreach (var x in Apps.All(s.Root).Take(15)) Console.WriteLine(Fmt.Size(x.Size).PadLeft(9) + "  " + x.Name + " / " + x.Source + " / " + x.Played);

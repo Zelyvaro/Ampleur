@@ -64,6 +64,9 @@ namespace Ampleur
         public static void SetInstalled(IEnumerable<string> dirs) => Installed = dirs.Where(d => !string.IsNullOrEmpty(d) && d.Length > 3 && !Under(Profile, d)
             && !PersonalDirs.Any(p => Under(p, d)) && !new[] { Local, Roaming }.Any(p => Under(p, d))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+        /// <summary>Pendant les tests : rien ne peut être supprimé hors de ce dossier.</summary>
+        public static string Only;
+
         /// <summary>Garde-fou unique pour toute suppression demandée à la main.</summary>
         public static bool CanDelete(string path)
         {
