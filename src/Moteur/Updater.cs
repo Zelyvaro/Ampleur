@@ -16,7 +16,7 @@ namespace Ampleur
     /// <summary>Mise à jour depuis les releases GitHub : le fichier est vérifié, puis prend la place de l'ancien.</summary>
     static class Updater
     {
-        public const string Repo = "PrimeSyntaxTiktok/Ampleur";
+        public const string Repo = "Zelyvaro/Ampleur";
         public static Version Current { get { var v = Assembly.GetExecutingAssembly().GetName().Version; return new Version(v.Major, v.Minor, v.Build); } }
 
         static HttpWebResponse Get(string url)

@@ -27,5 +27,8 @@ Logiciel Windows 10 / 11 qui montre ce qui remplit un disque et le nettoie. Fait
 - `src/Moteur/Updater.cs` : l'app propose la dernière release, vérifie l'empreinte SHA-256 donnée par GitHub, remplace l'exe et redémarre. La pièce jointe doit toujours s'appeler `Ampleur.exe`. La 1.0.0 n'a pas la mise à jour.
 
 ## État
-- Dépôt public `PrimeSyntaxTiktok/Ampleur`. L'exécutable n'est pas signé : SmartScreen prévient au premier lancement.
+- Dépôt public `Zelyvaro/Ampleur`. L'exécutable n'est pas signé : SmartScreen prévient au premier lancement.
 - Mode administrateur pas encore essayé : Windows.old, composants DISM, réparation, optimisation du disque, services, veille prolongée, points de restauration.
+
+## Logo (depuis le 2026-12-25)
+Les images viennent de `../ZelyHub/logos/nouveaux/` et sont posées partout par `python ../ZelyHub/logos/poser.py`. Ne pas redessiner le logo ni reprendre les anciens générateurs.

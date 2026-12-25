@@ -18,12 +18,12 @@ open(p, 'w', encoding='utf-8').write(re.sub(r'<Version>[^<]+</Version>', f'<Vers
 
 def git(*a):
     print('> git', ' '.join(a[:3]))
-    subprocess.run(['git', '-c', 'user.name=PrimeSyntaxTiktok', '-c', 'user.email=PrimeSyntaxTiktok@users.noreply.github.com', *a], check=True)
+    subprocess.run(['git', '-c', 'user.name=Zelyvaro', '-c', 'user.email=205991371+Zelyvaro@users.noreply.github.com', *a], check=True)
 
 git('add', '-A')
 if subprocess.run(['git', 'diff', '--cached', '--quiet']).returncode:
-    git('commit', '-m', f'Ampleur v{v}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>')
+    git('commit', '-m', f'Ampleur v{v}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')
 git('tag', f'v{v}')
 git('push', '-u', 'origin', 'main')
 git('push', 'origin', f'v{v}')
-print(f'v{v} envoyée : https://github.com/PrimeSyntaxTiktok/Ampleur/actions')
+print(f'v{v} envoyée : https://github.com/Zelyvaro/Ampleur/actions')
